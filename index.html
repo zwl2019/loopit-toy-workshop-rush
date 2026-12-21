@@ -25,14 +25,15 @@
     padding:14px 18px;margin:20px 0 22px;color:#6b4214;font-weight:700;font-size:14px;line-height:1.9;text-align:left;
     box-shadow:0 6px 0 rgba(170,100,30,.35)}
   .howto b{color:#c62f3b}
-  .bigbtn{appearance:none;border:none;cursor:pointer;font:inherit;font-weight:900;font-size:22px;letter-spacing:1px;
-    color:#fff;background:linear-gradient(180deg,#e84855,#c62f3b);padding:16px 52px;border-radius:999px;
+  .bigbtn{appearance:none;border:none;cursor:pointer;font:inherit;font-weight:900;font-size:min(22px,6vw);letter-spacing:1px;
+    white-space:nowrap;max-width:100%;
+    color:#fff;background:linear-gradient(180deg,#e84855,#c62f3b);padding:16px 36px;border-radius:999px;
     box-shadow:0 6px 0 #8f1f29,0 12px 22px rgba(140,40,20,.35);transition:transform .08s,box-shadow .08s}
   .bigbtn:active{transform:translateY(4px);box-shadow:0 2px 0 #8f1f29}
   .bigbtn.green{background:linear-gradient(180deg,#3cb371,#238a52);box-shadow:0 6px 0 #17663b,0 12px 22px rgba(20,90,50,.35)}
   .bigbtn.green:active{box-shadow:0 2px 0 #17663b}
   #endScreen{background:linear-gradient(180deg,rgba(43,32,84,.18),rgba(43,32,84,.45))}
-  .card{background:rgba(255,252,244,.96);border:3px solid #e8a94e;border-radius:24px;padding:26px 30px;
+  .card{background:rgba(255,252,244,.96);border:3px solid #e8a94e;border-radius:24px;padding:24px 22px;
     box-shadow:0 10px 0 rgba(120,70,20,.35);color:#6b4214;max-width:330px;width:100%}
   .card h2{font-size:27px;color:#7a3b12;font-weight:900;line-height:1.15}
   .stars{font-size:40px;letter-spacing:6px;margin:10px 0 2px;color:#f2a81d;text-shadow:0 2px 0 #fff}
@@ -59,8 +60,8 @@
     <div class="howto">
       🧩 <b>Drag</b> parts onto the toy outline<br>
       🎁 Finish a toy to wrap it onto the sleigh<br>
-      ⭐ Clean builds earn more stars — 12 orders!<br>
-      ⏰ Last orders are timed. Beat the clock!
+      ⭐ Clean builds = more stars · 12 orders<br>
+      ⏰ Last orders: timed + wishlist order
     </div>
     <button class="bigbtn" id="startBtn">▶ START BUILDING</button>
   </div>
@@ -205,7 +206,7 @@ const PALETTES = [ /* main, dark, accent */
 const ORDERS = [ /* toy, stage, seconds (stage 3) */
   ['teddy',1,0],['train',1,0],['drum',1,0],['rocket',1,0],
   ['plane',2,0],['teddy',2,0],['rocket',2,0],['train',2,0],
-  ['drum',3,32],['plane',3,30],['rocket',3,28],['train',3,26] ];
+  ['drum',3,25],['plane',3,23],['rocket',3,21],['train',3,19] ];
 const DISTRACTOR_KINDS = ['head','chimney','propeller','badge','flame','bow','bigWheel','windowRing','sticks','tail'];
 
 /* ---------- part artwork (mode 'sil' = flat silhouette) ---------- */
@@ -403,7 +404,7 @@ function loadOrder(){
     tx:0, ty:0, t:0, born:performance.now()+i*70, wob:Math.random()*6.28
   }));
   layoutTray(true);
-  G.banner = stage===3 ? '⏰ Timed order — hurry!' :
+  G.banner = stage===3 ? (G.orderIdx===8 ? '⏰ Timed! Build in wishlist order 1→5' : '⏰ Timed — follow the wishlist order!') :
              stage===2 && G.orderIdx===4 ? 'Bigger toys now — 5 parts!' :
              G.orderIdx===0 ? 'Drag each part onto its outline!' : '';
   G.bannerT = G.banner ? 2.4 : 0;
@@ -497,22 +498,30 @@ cvs.addEventListener('pointermove', e=>{
 function endDrag(){
   if(!G.drag) return;
   const part=G.drag.part; G.drag=null;
-  // nearest unfilled slot, forgiving radius
+  // prefer this part's own slot when in range (slots can overlap);
+  // otherwise fall back to the nearest unfilled slot, forgiving radius
   let slot=null, bd=1e9;
   for(const s of G.slots){
     if(s.filled) continue;
     const d=Math.hypot(s.x-part.x, s.y-part.y);
+    if(s.kind===part.kind && d<78){ slot=s; bd=d; break; }
     if(d<bd){bd=d;slot=s;}
   }
   if(slot && bd<78){
-    if(slot.kind===part.kind){
+    const nextSlot=G.slots.find(s=>!s.filled);
+    if(slot.kind===part.kind && G.stage===3 && slot!==nextSlot){
+      // right part, wrong step: guide, but no mistake / star penalty
+      floater(part.x, part.y-46, 'First: '+nextSlot.label, '#e08a00');
+      sfx.pickup();
+    } else if(slot.kind===part.kind){
       slot.filled=true; slot.pop=1; part.state='used'; G.placed++;
       sfx.snap(); burst(slot.x,slot.y,16,['#ffd166','#fff6e0','#3cb371'],150);
       if(G.placed>=G.slots.length) setTimeout(completeOrder, 320);
       return;
+    } else {
+      G.mistakes++; G.streak=0; G.shake=1; sfx.wrong();
+      floater(part.x, part.y-46, 'Not that one!', '#c62f3b');
     }
-    G.mistakes++; G.streak=0; G.shake=1; sfx.wrong();
-    floater(part.x, part.y-46, 'Not that one!', '#c62f3b');
   }
   part.state='return'; part.tx=part.homeX; part.ty=part.homeY; part.t=0;
   part.sx=part.x; part.sy=part.y; part.ss=part.scale;
@@ -659,9 +668,9 @@ function drawSleigh(x,y,s,gifts,bounce){
   ell(ctx,-26,-26,24,20); ctx.fillStyle='#2e7d4f'; ctx.fill();
   const gc=['#4361ee','#f4842c','#9b5de5','#2a9d8f','#e85d9e','#e84855'];
   for(let i=0;i<Math.min(gifts,6);i++){
-    const gx=2+(i%3)*19, gy=-26-((i/3)|0)*19;
-    ctx.fillStyle=gc[i]; rr(ctx,gx,gy,17,17,3); ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,.85)'; ctx.fillRect(gx+7,gy,3,17); ctx.fillRect(gx,gy+7,17,3);
+    const gx=0+(i%3)*17, gy=-25-((i/3)|0)*16; // max gx+15=49, inside body edge 54
+    ctx.fillStyle=gc[i]; rr(ctx,gx,gy,15,15,3); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.85)'; ctx.fillRect(gx+6,gy,3,15); ctx.fillRect(gx,gy+6,15,3);
   }
   // bells
   ctx.fillStyle='#ffd166'; [-40,-8,24].forEach(bx=>{circ(ctx,bx,8,4.5);ctx.fill()});
@@ -707,17 +716,17 @@ function drawHUD(t){
       ctx.textAlign='left';
     }
   }
-  if(G.bannerT>0 && G.banner){
+  if(G.bannerT>0 && G.banner && G.screen==='play'){
     ctx.globalAlpha=clamp(G.bannerT,0,1);
     ctx.font='900 16px '+FONT;
-    const w=ctx.measureText(G.banner).width+36;
-    pill(LW/2-w/2,262,w,36,'rgba(198,47,59,.95)');
-    ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.fillText(G.banner,LW/2,281); ctx.textAlign='left';
+    const w=ctx.measureText(G.banner).width+36, by=trayTop()-52;
+    pill(LW/2-w/2,by,w,36,'rgba(198,47,59,.95)');
+    ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.fillText(G.banner,LW/2,by+19); ctx.textAlign='left';
     ctx.globalAlpha=1;
   }
 }
 function drawWishlist(){
-  const items=G.slots, h=56+items.length*21;
+  const items=G.slots, h=64+items.length*20; // 5 items: 66..230, last row centre 212
   ctx.save();
   ctx.fillStyle='rgba(120,70,20,.25)'; rr(ctx,17,71,150,h,14); ctx.fill();
   ctx.fillStyle='#fffdf4'; rr(ctx,14,66,150,h,14); ctx.fill();
@@ -726,15 +735,24 @@ function drawWishlist(){
   ctx.fillStyle='#fff'; ctx.font='900 13px '+FONT; ctx.textAlign='left'; ctx.textBaseline='middle';
   ctx.fillText('📜 WISHLIST', 26, 84);
   ctx.fillStyle='#7a3b12'; ctx.font='900 16px '+FONT;
-  ctx.fillText(G.toy.name, 26, 114);
+  ctx.fillText(G.toy.name, 26, 112);
+  const nextIdx=items.findIndex(s=>!s.filled);
   items.forEach((s,i)=>{
-    const y=136+i*21;
+    const y=132+i*20;
+    if(G.stage===3 && i===nextIdx && !s.filled){ // highlight the next required part
+      ctx.fillStyle='rgba(255,209,102,.55)'; rr(ctx,20,y-10,138,20,10); ctx.fill();
+    }
     ctx.fillStyle=s.filled?'#3cb371':'#fff'; circ(ctx,32,y,8); ctx.fill();
     ctx.strokeStyle=s.filled?'#238a52':'#d9b078'; ctx.lineWidth=2; circ(ctx,32,y,8); ctx.stroke();
     if(s.filled){ ctx.strokeStyle='#fff'; ctx.lineWidth=2.6; ctx.beginPath();
       ctx.moveTo(28,y); ctx.lineTo(31,y+3.4); ctx.lineTo(36.5,y-3.6); ctx.stroke(); }
+    if(G.stage===3 && !s.filled){ // build-order number inside the circle
+      ctx.fillStyle=(i===nextIdx)?'#c62f3b':'#9a6c30';
+      ctx.font='900 10px '+FONT; ctx.textAlign='center';
+      ctx.fillText(String(i+1), 32, y+1); ctx.textAlign='left';
+    }
     ctx.fillStyle=s.filled?'#9a8a70':'#6b4214';
-    ctx.font=(s.filled?'700 ':'800 ')+'13.5px '+FONT;
+    ctx.font=((s.filled||(G.stage===3&&i!==nextIdx))?'700 ':'900 ')+'13.5px '+FONT;
     ctx.fillText(s.label, 48, y+1);
   });
   ctx.restore();
@@ -749,13 +767,13 @@ function drawScene(t){
   drawGarland(t);
   drawWishlist();
   // sleigh on its shelf + gift progress
-  ctx.fillStyle='#9a5a22'; rr(ctx,306,168,76,9,4); ctx.fill();
-  drawSleigh(344,140,.72,G.gifts,G.sleighBounce);
+  ctx.fillStyle='#9a5a22'; rr(ctx,302,168,78,9,4); ctx.fill();
+  drawSleigh(340,140,.72,G.gifts,G.sleighBounce);
   for(let i=0;i<12;i++){
-    const x=312+(i%6)*12.5, y=188+((i/6)|0)*13;
+    const x=310+(i%6)*11.5, y=188+((i/6)|0)*13; // last icon ends 377, inside shelf 302..380
     ctx.fillStyle=i<G.gifts?'#e84855':'rgba(150,100,45,.35)';
-    rr(ctx,x,y,10,10,2.5); ctx.fill();
-    if(i<G.gifts){ctx.fillStyle='#ffd166';ctx.fillRect(x+4,y,2,10);}
+    rr(ctx,x,y,9.5,10,2.5); ctx.fill();
+    if(i<G.gifts){ctx.fillStyle='#ffd166';ctx.fillRect(x+3.75,y,2,10);}
   }
   /* toy silhouette + placed parts */
   const wrapT = G.screen==='wrap' ? easeOut(clamp(G.animT,0,1)) : 0;
@@ -787,7 +805,7 @@ function drawScene(t){
     }
     if(flyT>0){
       const e=easeOut(flyT);
-      const x=lerp(toyCX(),344,e), y=lerp(toyCY()+6,132,e)-Math.sin(e*Math.PI)*130;
+      const x=lerp(toyCX(),340,e), y=lerp(toyCY()+6,132,e)-Math.sin(e*Math.PI)*130;
       drawGiftBox(x,y,lerp(1.05,.34,e),Math.sin(e*6)*.22,G.pal);
       if(Math.random()<.7*particleFactor)
         G.particles.push({x,y:y+30,vx:(Math.random()-.5)*40,vy:30,life:.6,t:0,r:2.6,col:'#ffd166',star:true});
@@ -833,9 +851,13 @@ function drawScene(t){
     // highlight the slot it hovers
     let near=null,bd=1e9;
     for(const s of G.slots){ if(s.filled)continue;
-      const d=Math.hypot(s.x-p.x,s.y-p.y); if(d<bd){bd=d;near=s;} }
+      const d=Math.hypot(s.x-p.x,s.y-p.y);
+      if(s.kind===p.kind && d<78){ near=s; bd=d; break; }
+      if(d<bd){bd=d;near=s;} }
     if(near && bd<78){
-      ctx.strokeStyle=near.kind===p.kind?'rgba(60,179,113,.95)':'rgba(232,72,85,.8)';
+      const nextSlot=G.slots.find(s=>!s.filled);
+      const inOrder=G.stage<3 || near===nextSlot;
+      ctx.strokeStyle=near.kind===p.kind?(inOrder?'rgba(60,179,113,.95)':'rgba(240,160,20,.95)'):'rgba(232,72,85,.8)';
       ctx.lineWidth=4; circ(ctx,near.x,near.y,50); ctx.stroke();
     }
     ctx.save(); ctx.translate(p.x,p.y-14); ctx.rotate(Math.sin(t*7)*.045);
@@ -847,7 +869,7 @@ function drawScene(t){
   /* takeoff */
   if(G.screen==='takeoff'){
     const e=clamp(G.animT,0,1);
-    const x=lerp(344,-150,e), y=lerp(140,66,e)-Math.sin(e*Math.PI)*70;
+    const x=lerp(340,-150,e), y=lerp(140,66,e)-Math.sin(e*Math.PI)*70;
     drawSleigh(x,y,1.25,6,0);
     ctx.fillStyle='#ffd166';
     for(let i=0;i<3;i++) if(Math.random()<particleFactor)
